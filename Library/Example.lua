@@ -1,5 +1,5 @@
 -- Замените USER и REPO на свои. Репозиторий должен быть публичным.
-local URL = "https://raw.githubusercontent.com/ItsCube-Win/Assets/refs/heads/main/Library/Lumen.gg"
+local URL = "https://raw.githubusercontent.com/USER/REPO/main/Lumen.lua"
 
 local Lumen = loadstring(game:HttpGet(URL))()
 
@@ -10,6 +10,10 @@ local Window = Lumen:CreateWindow({
 	Size = Vector2.new(640, 460),
 	ToggleKey = Enum.KeyCode.RightShift,
 	Footer = "RightShift — скрыть меню",
+	Theme = "Sakura", -- Sakura, Ocean, Mint, Amber, Mono
+	Animation = "Unfold", -- Unfold, Slide, Zoom
+	Backdrop = true, -- затемнение фона
+	Blur = true, -- размытие фона
 })
 
 ---------------------------------------------------------------- Главная
@@ -102,6 +106,53 @@ Actions:AddKeybind({
 
 Actions:AddDivider()
 Actions:AddParagraph({ Title = "О библиотеке", Text = "Окно можно перетаскивать за шапку." })
+
+local Extra = Main:AddSection({ Name = "Дополнительно", Icon = "wrench", Side = "Left", Collapsed = true })
+
+local progress = Extra:AddProgressBar({ Name = "Прогресс", Default = 25, Suffix = "%" })
+
+Extra:AddButton({
+	Name = "Добавить 25%",
+	Icon = "plus",
+	Callback = function()
+		progress:Set(progress:Get() >= 100 and 0 or progress:Get() + 25)
+	end,
+})
+
+local locked = Extra:AddSlider({ Name = "Зависимый слайдер", Min = 0, Max = 10, Default = 5 })
+locked:SetEnabled(false)
+
+Extra:AddToggle({
+	Name = "Разблокировать слайдер",
+	Callback = function(on)
+		locked:SetEnabled(on)
+	end,
+})
+
+Extra:AddButton({
+	Name = "Открыть диалог",
+	Icon = "info",
+	Callback = function()
+		Window:Dialog({
+			Title = "Сбросить настройки?",
+			Text = "Все элементы с Flag вернутся к значениям по умолчанию.",
+			Buttons = {
+				{ Text = "Отмена" },
+				{
+					Text = "Сбросить",
+					Primary = true,
+					Callback = function()
+						Lumen:ResetConfig()
+					end,
+				},
+			},
+		})
+	end,
+})
+
+Lumen:OnFlagChanged(function(flag, value)
+	print("Изменён", flag, value)
+end)
 
 ---------------------------------------------------------------- Настройки
 Window:AddSettingsTab()
