@@ -1,85 +1,277 @@
-# Lumen UI
+# Lumen UI 2.0: справочник API
 
-Библиотека интерфейса для Roblox (Luau). Только UI.
+- [Загрузка](#загрузка)
+- [Library](#library)
+- [Window](#window)
+- [Tab](#tab)
+- [Section](#section)
+- [Общие методы элементов](#общие-методы-элементов)
+- [Элементы](#элементы)
+- [Уведомления](#уведомления)
+- [Конфиги и флаги](#конфиги-и-флаги)
+- [Темы и иконки](#темы-и-иконки)
+- [Анимации](#анимации)
 
-## Подключение
-1. Создайте публичный репозиторий на GitHub и загрузите `Lumen.lua` в корень ветки `main`.
-2. В своём скрипте подключите библиотеку по raw-ссылке:
+## Загрузка
 
 ```lua
 local URL = "https://raw.githubusercontent.com/USER/REPO/main/Lumen.lua"
 local Lumen = loadstring(game:HttpGet(URL))()
-
-local Window = Lumen:CreateWindow({ Title = "Lumen" })
-local Tab = Window:AddTab({ Name = "Главная", Icon = "home" })
-local Section = Tab:AddSection({ Name = "Секция", Side = "Left" })
-Section:AddToggle({ Name = "Пример", Callback = print })
 ```
 
-Полный пример лежит в `Example.lua`. Меню скрывается по `RightShift`.
+Иерархия: `Library → Window → Tab → Section → Element`.
+Одновременно существует одно окно: повторный `CreateWindow` удаляет старое.
+Callback-и выполняются в отдельном потоке, ошибка в них выводится через `warn` и не ломает меню.
 
-Интерфейс помещается в `CoreGui`, если у окружения есть к нему доступ, иначе в `PlayerGui`
-(см. `Window.Mount`). Использование инжекторов нарушает правила Roblox и может привести к бану.
+## Library
 
-## Окно
-```lua
-local Window = Lumen:CreateWindow({
-    Title = "Lumen", SubTitle = "demo", Icon = "sparkles", Footer = "текст",
-    Size = Vector2.new(640, 460), ToggleKey = Enum.KeyCode.RightShift,
-    Accent = Color3.fromRGB(232, 121, 196),
-})
-local Tab = Window:AddTab({ Name = "Главная", Icon = "home" })
-local Section = Tab:AddSection({ Name = "Секция", Icon = "star", Side = "Left" }) -- или "Right"
-```
-Методы окна: `Toggle()`, `SetOpen(bool)`, `SetMinimized(bool)`, `SelectTab(tab)`, `AddSettingsTab()`.
+### `Lumen:CreateWindow(options) → Window`
 
-## Элементы
-| Метод | Параметры (кроме `Name`) | Callback получает |
+| Поле | Тип | По умолчанию | Описание |
+|---|---|---|---|
+| `Title` | string | `"Lumen"` | Заголовок |
+| `SubTitle` | string | `""` | Подпись рядом с заголовком |
+| `Icon` | string | `"sparkles"` | Имя иконки или `rbxassetid://` |
+| `Footer` | string | `"Lumen UI"` | Текст в подвале |
+| `Size` | Vector2 | `640, 460` | Размер окна. На маленьких экранах окно уменьшается |
+| `ToggleKey` | Enum.KeyCode | `RightShift` | Клавиша открытия и закрытия |
+| `Theme` | string | — | Имя готовой темы |
+| `Accent` | Color3 | из темы | Акцентный цвет |
+| `Animation` | string | `"Unfold"` | `Unfold`, `Slide`, `Zoom` |
+| `Backdrop` | bool | `true` | Затемнение фона |
+| `Blur` | bool | `true` | Размытие (BlurEffect в Lighting) |
+
+### Методы
+
+| Метод | Возвращает | Описание |
 |---|---|---|
-| `AddToggle` | `Default`, `Flag`, `Tooltip` | `bool` |
-| `AddSlider` | `Min`, `Max`, `Default`, `Step`, `Suffix`, `Flag` | `number` |
-| `AddDropdown` | `Options`, `Default`, `Multi`, `Flag` | строка или список |
-| `AddColorPicker` | `Default`, `Alpha` (1 = непрозрачный), `Flag` | `Color3, alpha` |
-| `AddKeybind` | `Default`, `Mode` (`Toggle`/`Hold`/`Press`), `OnChanged`, `Flag` | `bool` |
-| `AddTextbox` | `Default`, `Placeholder`, `Numeric`, `Flag` | строка |
-| `AddButton` | `Icon`, `Tooltip` | — |
-| `AddLabel(text)` | | |
-| `AddParagraph` | `Title`, `Text` | |
-| `AddDivider()` | | |
+| `Lumen:Notify(options)` | handle | Уведомление |
+| `Lumen:GetElement(flag)` | Element / nil | Элемент по Flag |
+| `Lumen:SetFlag(flag, value, silent?)` | bool | Установить значение по Flag |
+| `Lumen:OnFlagChanged(fn(flag, value))` | функция отписки | Слежение за всеми флагами |
+| `Lumen:GetConfig()` | string | Конфиг в JSON |
+| `Lumen:LoadConfig(json)` | bool | Применить конфиг |
+| `Lumen:ResetConfig()` | — | Вернуть значения по умолчанию |
+| `Lumen:SetTheme(table)` | — | Изменить часть цветов темы |
+| `Lumen:SetThemePreset(name)` | bool | Применить готовую тему |
+| `Lumen:SetAccent(color)` | — | Изменить акцент |
+| `Lumen:AddIcon(name, assetId, rectOffset?, rectSize?)` | — | Зарегистрировать свою иконку |
+| `Lumen:GetIcons()` | {string} | Список имён иконок |
+| `Lumen:Unload(instant?)` | — | Удалить интерфейс. Без `true` проигрывается анимация |
 
-У переключателя можно добавить кнопки справа: `toggle:AddColorPicker({...})`, `toggle:AddKeybind({...})`.
+Поля: `Lumen.Flags`, `Lumen.Theme`, `Lumen.Themes`, `Lumen.Window`, `Lumen.Version`.
+`Lumen.OnUnload = function() end` вызывается после удаления.
+
+## Window
+
+| Метод | Описание |
+|---|---|
+| `Window:AddTab({ Name, Icon? })` → Tab | Новая вкладка |
+| `Window:AddSettingsTab()` → Tab | Готовые настройки: тема, акцент, анимация, клавиша, конфиг, выгрузка |
+| `Window:GetTab(name)` → Tab / nil | Найти вкладку |
+| `Window:SelectTab(tab)` | Открыть вкладку |
+| `Window:Toggle()` | Показать или скрыть |
+| `Window:SetOpen(bool, onHidden?)` | `onHidden` вызывается после анимации закрытия |
+| `Window:IsOpen()` → bool | |
+| `Window:OnOpenChanged(fn(isOpen))` | Событие открытия и закрытия |
+| `Window:SetMinimized(bool)` | Свернуть до шапки (игнорируется во время анимации) |
+| `Window:SetAnimation(name)` | `Unfold`, `Slide`, `Zoom` |
+| `Window:SetTitle(text)` / `SetSubTitle(text)` / `SetFooter(text)` | Тексты |
+| `Window:SetToggleKey(keyCode)` | Клавиша меню. Если есть вкладка настроек, лучше `Lumen:SetFlag("_menuKey", keyCode)` |
+| `Window:SetPosition(udim2)` | Позиция верхней середины окна |
+| `Window:Center()` | Вернуть в центр |
+| `Window:Dialog(options)` → close() | Модальное окно |
+
+Поле `Window.Mount`: `"CoreGui"` или `"PlayerGui"`.
+
+```lua
+local close = Window:Dialog({
+    Title = "Вы уверены?",
+    Text = "Действие нельзя отменить.",
+    Buttons = {
+        { Text = "Отмена" },
+        { Text = "Да", Primary = true, Callback = function() print("да") end },
+    },
+})
+```
+
+## Tab
+
+| Метод | Описание |
+|---|---|
+| `Tab:AddSection(options)` → Section | Новая секция |
+| `Tab:GetSection(name)` → Section / nil | |
+| `Tab:Select()` | Открыть вкладку |
+| `Tab:SetName(text)` | |
+| `Tab:SetVisible(bool)` | Скрыть кнопку вкладки |
+
+Опции секции:
+
+| Поле | По умолчанию | Описание |
+|---|---|---|
+| `Name` | обязательно | Заголовок |
+| `Side` | `"Left"` | `"Left"` или `"Right"` |
+| `Icon` | — | Иконка |
+| `Collapsible` | `true` | Можно сворачивать кликом по заголовку |
+| `Collapsed` | `false` | Свёрнута при создании |
+
+## Section
+
+Методы: `SetName(text)`, `SetVisible(bool)`, `SetCollapsed(bool, instant?)`, `IsCollapsed()`
+и методы `Add...` из раздела «Элементы».
 
 ## Общие методы элементов
+
+| Метод | Описание |
+|---|---|
+| `:Get()` | Текущее значение |
+| `:Set(value, silent?)` | Новое значение. `silent = true` не вызывает callback |
+| `:OnChanged(fn)` → element | Дополнительный слушатель |
+| `:SetCallback(fn)` | Заменить callback |
+| `:SetName(text)` | Переименовать (у кнопок внутри toggle названия нет) |
+| `:SetTooltip(text?)` | Подсказка, `nil` убирает |
+| `:SetVisible(bool)` | Показать или скрыть |
+| `:SetEnabled(bool)` / `:IsEnabled()` | Заблокировать (не действует на Label, Paragraph, ProgressBar) |
+| `:Reset()` | Значение по умолчанию |
+| `:Destroy()` | Удалить элемент и его Flag |
+
+Поля: `Type`, `Name`, `Flag`, `Value`, `Default`, `Enabled`, `Instance`.
+Блокировка касается действий пользователя: `:Set()` из кода работает и у заблокированного элемента.
+
+Опции `Name`, `Flag`, `Tooltip`, `Callback` одинаковы для интерактивных элементов.
+
+## Элементы
+
+### Toggle
 ```lua
-element:Get()
-element:Set(value)            -- Set(value, true) — без вызова callback
-element:OnChanged(function(value) end)
-element:SetVisible(false)
-element:SetName("Новое имя")
-dropdown:SetOptions({ "A", "B" })
-colorPicker:Set(Color3.new(1, 0, 0), 0.5)
+local t = Section:AddToggle({ Name = "Музыка", Default = false, Flag = "music", Callback = function(on) end })
+t:Toggle()
+local picker = t:AddColorPicker({ Default = Color3.new(1, 1, 1), Flag = "musicColor" })
+local bind = t:AddKeybind({ Default = Enum.KeyCode.M, Mode = "Toggle", Flag = "musicKey" })
 ```
-Для color picker «тихий» вызов: `colorPicker:Set(color, alpha, true)`.
+Callback: `bool`. Привязанный keybind переключает сам toggle.
 
-## Библиотека
+### Slider
+Опции: `Min` (0), `Max` (100), `Step` (1), `Default` (= Min), `Suffix`. Callback: `number`.
 ```lua
-Lumen.Flags.volume                       -- текущее значение по Flag
-Lumen:Notify({ Title = "", Text = "", Type = "Success", Duration = 4 }) -- Info / Success / Warning / Error
-Lumen:SetAccent(Color3.fromRGB(90, 160, 255))
-Lumen:SetTheme({ Background = Color3.fromRGB(10, 10, 10) })
-local json = Lumen:GetConfig()           -- строка JSON
-Lumen:LoadConfig(json)                   -- true / false
-Lumen.OnUnload = function() end
-Lumen:Unload()
+s:SetRange(0, 500)
+local min, max = s:GetRange()
 ```
-Конфиг — это строка JSON, её можно скопировать из вкладки настроек.
+Значение можно ввести вручную, кликнув по числу.
 
-## Иконки
-Встроенные имена (Lucide): x, minus, check, chevron-down, chevron-right, search, settings, sliders-horizontal,
-palette, eye, home, user, users, globe, keyboard, info, bell, triangle-alert, circle-check, circle-x, sparkles,
-zap, shield, star, heart, folder, save, download, upload, trash-2, copy, refresh-cw, power, moon, sun, music,
-volume-2, map, camera, gamepad-2, monitor, layout-grid, list, pencil, lock, unlock, play, pause, plus, wrench,
-code, terminal, flame, leaf, gem, crown, swords, target, crosshair, move, mouse-pointer-2, clipboard, type.
-Вместо имени можно передать свой `rbxassetid://...`.
+### Dropdown
+Опции: `Options` {string}, `Default`, `Multi` (false). Callback: `string / nil`, а при `Multi` список.
 
-Лицензии иконок: Lucide — ISC (части Feather — MIT), пакет latte-soft/lucide-roblox — MIT.
+| Метод | Описание |
+|---|---|
+| `:SetOptions(list)` | Заменить варианты |
+| `:AddOption(name)` / `:RemoveOption(name)` | Добавить или удалить вариант (callback не вызывается) |
+| `:GetOptions()` | Копия списка |
+| `:Open()` / `:Close()` | Раскрыть или закрыть |
+
+### ColorPicker
+Опции: `Default` (акцент), `Alpha` (1 = непрозрачный). Callback: `Color3, alpha`.
+
+| Метод | Описание |
+|---|---|
+| `:Set(color?, alpha?, silent?)` | Цвет и/или прозрачность |
+| `:GetAlpha()` | 0..1 |
+| `:GetHex()` | `"#RRGGBB"` |
+| `:SetHex(hex, silent?)` | `false`, если строка неверная |
+| `:Open()` / `:Close()` | |
+
+### Keybind
+Опции: `Default` (KeyCode, MouseButton2/3 или nil), `Mode`, `OnChanged(key)`.
+
+| Mode | Callback |
+|---|---|
+| `Toggle` (по умолчанию) | `true` / `false` по очереди |
+| `Hold` | `true` при нажатии, `false` при отпускании |
+| `Press` | `true` при каждом нажатии |
+
+Методы: `:SetMode(mode)`, `:GetState()`, `:GetKeyName()`.
+`:Set(key)` вызывает `OnChanged` и слушателей `:OnChanged`, а не `Callback`.
+В меню: Backspace или Escape очищают клавишу, левый клик отменяет выбор.
+
+### Textbox
+Опции: `Default`, `Placeholder`, `Numeric`. Callback: `string`, вызывается при потере фокуса.
+Методы: `:Focus()`, `:SetPlaceholder(text)`.
+
+### Button
+Опции: `Icon`. Callback без аргументов. Метод: `:Fire()`.
+
+### ProgressBar
+```lua
+local p = Section:AddProgressBar({ Name = "Загрузка", Max = 100, Default = 0, Suffix = "%" })
+p:Set(75)
+```
+В конфиг не сохраняется.
+
+### Label, Paragraph, Divider
+```lua
+local l = Section:AddLabel("Текст")
+local p = Section:AddParagraph({ Title = "Заголовок", Text = "Описание" })
+l:Set("Новый текст")
+p:Set("Новое описание")
+Section:AddDivider() -- возвращает Frame
+```
+
+## Уведомления
+
+```lua
+local note = Lumen:Notify({
+    Title = "Загрузка",
+    Text = "Подождите...",
+    Type = "Info",      -- Info, Success, Warning, Error
+    Icon = "download",  -- необязательно
+    Duration = 5,
+})
+note:SetTitle("Готово")
+note:SetText("Файл получен")
+note:Restart(3)   -- запустить таймер заново
+note:Dismiss()    -- закрыть сразу
+```
+Клик по уведомлению закрывает его.
+
+## Конфиги и флаги
+
+Элемент с `Flag` попадает в `Lumen.Flags` и в конфиг. Имена флагов должны быть уникальными.
+`Lumen.Flags` только для чтения: чтобы изменить значение, используйте `Lumen:SetFlag`.
+Имена `_theme`, `_accent`, `_animation`, `_menuKey` заняты вкладкой настроек.
+
+```lua
+local json = Lumen:GetConfig()
+Lumen:LoadConfig(json)
+
+local unsubscribe = Lumen:OnFlagChanged(function(flag, value) print(flag, value) end)
+unsubscribe()
+```
+
+## Темы и иконки
+
+Готовые темы: `Sakura`, `Ocean`, `Mint`, `Amber`, `Mono`.
+Ключи темы: `Accent`, `Background`, `Surface`, `Element`, `ElementHover`, `Stroke`, `Text`, `SubText`.
+
+```lua
+Lumen:SetThemePreset("Ocean")
+Lumen:SetTheme({ Background = Color3.fromRGB(8, 8, 8) })
+
+Lumen.Themes.Cherry = table.clone(Lumen.Themes.Sakura) -- своя тема, добавлять до AddSettingsTab
+Lumen.Themes.Cherry.Accent = Color3.fromRGB(220, 60, 90)
+
+Lumen:AddIcon("logo", 1234567890)                                  -- целая картинка
+Lumen:AddIcon("sprite", 1234567890, Vector2.new(48, 0), 48)        -- часть спрайт-листа
+```
+
+Встроенные иконки: `print(table.concat(Lumen:GetIcons(), ", "))`.
+
+## Анимации
+
+| Стиль | Появление | Исчезновение |
+|---|---|---|
+| `Unfold` | Линия растягивается в ширину, окно раскрывается из центра | Сворачивается в линию и схлопывается |
+| `Slide` | Выезжает снизу | Уезжает вниз |
+| `Zoom` | Увеличивается с отскоком | Уменьшается |
+
+Во всех стилях при открытии выезжают шапка, подвал и колонки, плавно появляются затемнение и размытие.
+Свои анимации есть у вкладок, секций, всплывающих окон, диалогов, уведомлений и круглой кнопки открытия.
