@@ -1,6 +1,6 @@
 --[[
 	Lumen UI — библиотека интерфейса для Roblox (Luau)
-	Только интерфейс: окно, вкладки, секции, элементы, color picker, уведомления, конфиги.
+	Только интерфейс: окно, вкладки, секции, элементы, color picker, уведомления, конфиги, снег.
 
 	Иконки: Lucide (ISC) через latte-soft/lucide-roblox (MIT).
 ]]
@@ -10,6 +10,7 @@ local TweenService = game:GetService("TweenService")
 local UserInputService = game:GetService("UserInputService")
 local HttpService = game:GetService("HttpService")
 local CoreGui = game:GetService("CoreGui")
+local RunService = game:GetService("RunService")
 
 local GUI_NAME = "LumenUI"
 
@@ -82,7 +83,7 @@ local ICONS = {
 
 local Library = {
 	Flags = {},
-	Version = "2.0.0",
+	Version = "2.1.0",
 	Theme = {
 		Accent = Color3.fromRGB(232, 121, 196),
 		Background = Color3.fromRGB(14, 13, 18),
@@ -1835,6 +1836,129 @@ function Tab:SetVisible(visible)
 	end)
 end
 
+---------------------------------------------------------------- снег
+
+-- мягкий белый круг (радиальный градиент). rbxthumb работает и с ID декалей
+local GRADIENT_IMAGE = "rbxthumb://type=Asset&id=8119252523&w=150&h=150"
+
+local SNOW_DEFAULTS = {
+	Enabled = true,
+	Count = 80, -- 0..300
+	Speed = 1,
+	Wind = 0.3, -- меньше нуля: ветер влево
+	MinSize = 6,
+	MaxSize = 22,
+	Opacity = 0.9,
+	Color = Color3.new(1, 1, 1),
+	Image = GRADIENT_IMAGE,
+}
+
+local Snow = {}
+Snow.__index = Snow
+
+function Snow.new(parent, options)
+	local settings = table.clone(SNOW_DEFAULTS)
+	if options == false then
+		settings.Enabled = false
+	elseif type(options) == "table" then
+		for key, value in pairs(options) do
+			settings[key] = value
+		end
+	end
+	local self = setmetatable({
+		Settings = settings,
+		Flakes = {},
+		Alpha = 0, -- общая видимость, плавно следует за меню
+		Layer = create("Frame", {
+			Name = "Snow",
+			BackgroundTransparency = 1,
+			Size = UDim2.fromScale(1, 1),
+			ClipsDescendants = true,
+			Visible = false,
+			ZIndex = 1,
+			Parent = parent,
+		}),
+	}, Snow)
+	self:Apply({})
+	return self
+end
+
+function Snow:_style(flake)
+	local settings = self.Settings
+	local size = settings.MinSize + (settings.MaxSize - settings.MinSize) * flake.depth
+	flake.image.Size = UDim2.fromOffset(size, size)
+	flake.image.Image = settings.Image
+	flake.image.ImageColor3 = settings.Color
+end
+
+function Snow:_spawn()
+	local depth = math.random() ^ 1.8 -- мелких (дальних) снежинок больше
+	local flake = {
+		depth = depth,
+		x = math.random(),
+		y = math.random() * 1.1 - 0.05,
+		time = math.random() * 10,
+		frequency = 0.5 + math.random(),
+		sway = 6 + math.random() * 22,
+		image = create("ImageLabel", {
+			AnchorPoint = Vector2.new(0.5, 0.5),
+			BackgroundTransparency = 1,
+			ImageTransparency = 1,
+			ZIndex = 1,
+			Parent = self.Layer,
+		}),
+	}
+	self:_style(flake)
+	return flake
+end
+
+function Snow:Apply(changes)
+	local settings = self.Settings
+	for key, value in pairs(changes) do
+		if SNOW_DEFAULTS[key] ~= nil then
+			settings[key] = value
+		end
+	end
+	settings.Count = math.clamp(math.floor(settings.Count), 0, 300)
+	for _, flake in ipairs(self.Flakes) do
+		self:_style(flake)
+	end
+	while #self.Flakes < settings.Count do
+		table.insert(self.Flakes, self:_spawn())
+	end
+	while #self.Flakes > settings.Count do
+		table.remove(self.Flakes).image:Destroy()
+	end
+end
+
+function Snow:Step(delta, menuOpen)
+	delta = math.min(delta, 0.1)
+	local settings = self.Settings
+	local target = (menuOpen and settings.Enabled) and 1 or 0
+	self.Alpha += math.clamp(target - self.Alpha, -delta * 2.5, delta * 2.5)
+	if self.Alpha <= 0 then
+		self.Layer.Visible = false
+		return
+	end
+	self.Layer.Visible = true
+
+	local screen = self.Layer.AbsoluteSize
+	local width, height = math.max(1, screen.X), math.max(1, screen.Y)
+	for _, flake in ipairs(self.Flakes) do
+		local depth = flake.depth
+		flake.time += delta
+		flake.y += (28 + 80 * depth) * settings.Speed * delta / height
+		flake.x = (flake.x + settings.Wind * 70 * (0.4 + depth) * delta / width) % 1
+		if flake.y > 1.05 then
+			flake.y = -0.05
+			flake.x = math.random()
+		end
+		local sway = math.sin(flake.time * flake.frequency) * flake.sway
+		flake.image.Position = UDim2.new(flake.x, sway, flake.y, 0)
+		flake.image.ImageTransparency = 1 - settings.Opacity * (0.45 + 0.55 * depth) * self.Alpha
+	end
+end
+
 ---------------------------------------------------------------- окно
 
 local Window = {}
@@ -2189,6 +2313,22 @@ function Window:Center()
 	self:SetPosition(UDim2.new(0.5, 0, 0.5, -self.Size.Y * self._baseScale / 2))
 end
 
+function Window:SetSnow(enabled)
+	self._snow:Apply({ Enabled = enabled == true })
+end
+
+function Window:IsSnowEnabled()
+	return self._snow.Settings.Enabled
+end
+
+function Window:SetSnowOptions(changes)
+	self._snow:Apply(changes)
+end
+
+function Window:GetSnowOptions()
+	return table.clone(self._snow.Settings)
+end
+
 function Window:GetTab(name)
 	for _, tab in ipairs(self.Tabs) do
 		if tab.Name == name then
@@ -2338,6 +2478,42 @@ function Window:AddSettingsTab()
 		end,
 	})
 
+	local snow = self:GetSnowOptions()
+	local winter = tab:AddSection({ Name = "Снег", Icon = "sparkles", Side = "Left" })
+	winter:AddToggle({
+		Name = "Снег на фоне",
+		Flag = "_snow",
+		Default = snow.Enabled,
+		Callback = function(on)
+			self:SetSnow(on)
+		end,
+	})
+	local function snowSlider(name, key, flag, min, max, step)
+		winter:AddSlider({
+			Name = name,
+			Flag = flag,
+			Min = min,
+			Max = max,
+			Step = step,
+			Default = snow[key],
+			Callback = function(value)
+				self:SetSnowOptions({ [key] = value })
+			end,
+		})
+	end
+	snowSlider("Количество", "Count", "_snowCount", 0, 300, 1)
+	snowSlider("Скорость", "Speed", "_snowSpeed", 0.2, 3, 0.1)
+	snowSlider("Ветер", "Wind", "_snowWind", -2, 2, 0.1)
+	winter:AddColorPicker({
+		Name = "Цвет снега",
+		Flag = "_snowColor",
+		Default = snow.Color,
+		Alpha = snow.Opacity,
+		Callback = function(color, alpha)
+			self:SetSnowOptions({ Color = color, Opacity = alpha })
+		end,
+	})
+
 	local config = tab:AddSection({ Name = "Конфиг", Icon = "save", Side = "Right" })
 	local box = config:AddTextbox({ Name = "JSON", Placeholder = "вставьте конфиг сюда" })
 	config:AddButton({
@@ -2474,8 +2650,14 @@ function Library:CreateWindow(options)
 		end)
 	end
 
+	window._snow = Snow.new(gui, options.Snow)
+	connect(RunService.Heartbeat, function(delta)
+		window._snow:Step(delta, window.Open)
+	end)
+
 	local main = create("Frame", {
 		Name = "Main",
+		ZIndex = 2,
 		AnchorPoint = Vector2.new(0.5, 0),
 		Position = window._position,
 		Size = UDim2.fromOffset(size.X, size.Y),
@@ -2645,6 +2827,7 @@ function Library:CreateWindow(options)
 		Position = UDim2.new(0.5, 0, 0, 64),
 		Size = UDim2.fromOffset(40, 40),
 		Visible = false,
+		ZIndex = 3,
 		Parent = gui,
 	}, { corner(20), stroke("Accent") })
 	paint(openButton, "BackgroundColor3", "Background")
