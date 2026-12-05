@@ -1,5 +1,4 @@
--- Замените USER и REPO на свои. Репозиторий должен быть публичным.
-local URL = "https://raw.githubusercontent.com/USER/REPO/main/Lumen.lua"
+local URL = "https://raw.githubusercontent.com/ItsCube-Win/Assets/refs/heads/main/Library/Lumen.gg"
 
 local Lumen = loadstring(game:HttpGet(URL))()
 
@@ -8,6 +7,8 @@ local Window = Lumen:CreateWindow({
 	SubTitle = "demo",
 	Icon = "sparkles",
 	Size = Vector2.new(640, 460),
+	Resizable = true, -- тянуть за правые уголки
+	MinSize = Vector2.new(500, 320),
 	ToggleKey = Enum.KeyCode.RightShift,
 	Footer = "RightShift — скрыть меню",
 	Theme = "Sakura", -- Sakura, Ocean, Mint, Amber, Mono
