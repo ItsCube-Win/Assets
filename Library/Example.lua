@@ -14,6 +14,7 @@ local Window = Lumen:CreateWindow({
 	Animation = "Unfold", -- Unfold, Slide, Zoom
 	Backdrop = true, -- затемнение фона
 	Blur = true, -- размытие фона
+	Snow = { Count = 80, Speed = 1, Wind = 0.3 }, -- false, чтобы выключить
 })
 
 ---------------------------------------------------------------- Главная
