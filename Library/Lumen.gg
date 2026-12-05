@@ -83,7 +83,7 @@ local ICONS = {
 
 local Library = {
 	Flags = {},
-	Version = "2.1.0",
+	Version = "2.2.0",
 	Theme = {
 		Accent = Color3.fromRGB(232, 121, 196),
 		Background = Color3.fromRGB(14, 13, 18),
@@ -306,10 +306,11 @@ end
 
 local activeDrag = nil
 
-local function draggable(handle, onStart, onMove, onEnd)
+local function draggable(handle, onStart, onMove, onEnd, priority)
+	priority = priority or 0
 	connect(handle.InputBegan, function(input)
-		if isPress(input) and not activeDrag then
-			activeDrag = { input = input, move = onMove, finish = onEnd }
+		if isPress(input) and (not activeDrag or activeDrag.priority < priority) then
+			activeDrag = { input = input, move = onMove, finish = onEnd, priority = priority }
 			if onStart then
 				onStart(input.Position)
 			end
@@ -2277,12 +2278,154 @@ function Window:SetAnimation(name)
 	self.Animation = name
 end
 
+function Window:_clampSize(width, height)
+	local minimum, maximum = self.MinSize, self.MaxSize
+	if maximum then
+		width, height = math.min(width, maximum.X), math.min(height, maximum.Y)
+	end
+	return math.floor(math.max(width, minimum.X) + 0.5), math.floor(math.max(height, minimum.Y) + 0.5)
+end
+
+-- anchorX/anchorY: -1, 0 или 1, куда растёт окно (какие края остаются на месте)
+function Window:_resize(width, height, from, anchorX, anchorY, time)
+	width, height = self:_clampSize(width, height)
+	local scale = self._baseScale
+	local dx = (width - from.size.X) * scale
+	local dy = (height - from.size.Y) * scale
+	local position = from.position
+	-- позиция задана верхней серединой окна
+	self._position = UDim2.new(
+		position.X.Scale, position.X.Offset + anchorX * dx / 2,
+		position.Y.Scale, position.Y.Offset + (anchorY < 0 and -dy or 0)
+	)
+	self.Size = Vector2.new(width, height)
+	self._body.Size = UDim2.fromOffset(width, height)
+	if not self._animating then
+		local shown = self.Minimized and 46 or height
+		tween(self._main, time, { Position = self._position, Size = UDim2.fromOffset(width, shown) })
+	end
+	for _, fn in ipairs(self._resizeListeners) do
+		safeCall(fn, self.Size)
+	end
+end
+
+-- левый верхний угол остаётся на месте
+function Window:SetSize(size, instant)
+	closePopup()
+	self:_resize(size.X, size.Y, { size = self.Size, position = self._position }, 1, 1, instant and 0 or 0.35)
+end
+
+function Window:GetSize()
+	return self.Size
+end
+
+function Window:OnResized(fn)
+	table.insert(self._resizeListeners, fn)
+end
+
+function Window:_updateGrips()
+	for _, grip in ipairs(self._grips) do
+		grip.Visible = self.Resizable and not self.Minimized
+	end
+end
+
+function Window:SetResizable(resizable)
+	self.Resizable = resizable == true
+	self:_updateGrips()
+end
+
+-- уголок, за который тянут окно. vertical: -1 верхний, 1 нижний (оба справа)
+function Window:_addGrip(vertical)
+	local top = vertical < 0
+	local grip = create("TextButton", {
+		Name = top and "ResizeTopRight" or "ResizeBottomRight",
+		AnchorPoint = Vector2.new(1, top and 0 or 1),
+		Position = UDim2.fromScale(1, top and 0 or 1),
+		Size = UDim2.fromOffset(18, 18),
+		BackgroundTransparency = 1,
+		ZIndex = 8,
+		Parent = self._main,
+	})
+	local marks = {}
+	local function mark(width, height)
+		local line = create("Frame", {
+			AnchorPoint = Vector2.new(1, top and 0 or 1),
+			Position = UDim2.new(1, -4, top and 0 or 1, top and 4 or -4),
+			Size = UDim2.fromOffset(width, height),
+			BackgroundTransparency = 0.35,
+			ZIndex = 8,
+			Parent = grip,
+		}, { corner(1) })
+		paint(line, "BackgroundColor3", "Accent")
+		table.insert(marks, line)
+	end
+	mark(10, 2)
+	mark(2, 10)
+
+	local dragging = false
+	local function highlight(active)
+		for _, line in ipairs(marks) do
+			tween(line, 0.15, { BackgroundTransparency = active and 0 or 0.35 })
+		end
+	end
+	connect(grip.MouseEnter, function()
+		highlight(true)
+	end)
+	connect(grip.MouseLeave, function()
+		if not dragging then
+			highlight(false)
+		end
+	end)
+
+	local start
+	-- приоритет 1: уголок перехватывает ввод у шапки, которая лежит под ним
+	draggable(grip, function(position)
+		closePopup()
+		hideTooltip()
+		start = nil
+		if self._animating or self.Minimized or not self.Resizable then
+			return
+		end
+		dragging = true
+		highlight(true)
+		local screen = self._overlay.AbsoluteSize
+		local corner0 = self._main.AbsolutePosition - self._overlay.AbsolutePosition
+		local scale = self._baseScale
+		start = {
+			mouse = position,
+			size = self.Size,
+			position = self._position,
+			-- не даём утащить край за пределы экрана
+			maxWidth = self.Size.X + math.max(0, screen.X - corner0.X - self.Size.X * scale) / scale,
+			maxHeight = self.Size.Y + math.max(0, top and corner0.Y or screen.Y - corner0.Y - self.Size.Y * scale) / scale,
+		}
+	end, function(position)
+		if not start then
+			return
+		end
+		local delta = position - start.mouse
+		local scale = self._baseScale
+		self:_resize(
+			math.min(start.size.X + delta.X / scale, start.maxWidth),
+			math.min(start.size.Y + vertical * delta.Y / scale, start.maxHeight),
+			start, 1, vertical, 0.06
+		)
+	end, function()
+		dragging = false
+		highlight(false)
+		self:_moveIndicator(false)
+	end, 1)
+
+	table.insert(self._grips, grip)
+end
+
 function Window:SetMinimized(minimized)
 	if self._animating or self.Minimized == minimized then
 		return
 	end
 	closePopup()
 	self.Minimized = minimized
+	self:_updateGrips()
 	tween(self._main, 0.35, { Size = UDim2.fromOffset(self.Size.X, minimized and 46 or self.Size.Y) })
 end
 
@@ -2603,6 +2746,7 @@ function Library:CreateWindow(options)
 	if options.Accent then
 		self.Theme.Accent = options.Accent
 	end
+	local minSize = options.MinSize or Vector2.new(500, 320)
 	local size = options.Size or Vector2.new(640, 460)
 
 	local gui = create("ScreenGui", {
@@ -2621,6 +2765,11 @@ function Library:CreateWindow(options)
 		Animation = table.find(ANIMATIONS, options.Animation) and options.Animation or "Unfold",
 		_tweens = {},
 		_openListeners = {},
+		_resizeListeners = {},
+		_grips = {},
+		Resizable = options.Resizable ~= false,
+		MinSize = Vector2.new(math.min(minSize.X, size.X), math.min(minSize.Y, size.Y)),
+		MaxSize = options.MaxSize,
 		_position = UDim2.new(0.5, 0, 0.5, -size.Y / 2),
 		ToggleKey = options.ToggleKey or Enum.KeyCode.RightShift,
 		_animation = 0,
@@ -2690,7 +2839,8 @@ function Library:CreateWindow(options)
 	local titles = create("Frame", {
 		BackgroundTransparency = 1,
 		Position = UDim2.fromOffset(42, 0),
-		Size = UDim2.new(1, -120, 1, 0),
+		Size = UDim2.new(1, -130, 1, 0),
+		ClipsDescendants = true,
 		Parent = top,
 	}, {
 		listLayout(8, {
@@ -2731,10 +2881,10 @@ function Library:CreateWindow(options)
 		})
 		connect(button.Activated, onClick)
 	end
-	topButton("x", -9, function()
+	topButton("x", -18, function()
 		window:SetOpen(false)
 	end)
-	topButton("minus", -41, function()
+	topButton("minus", -50, function()
 		window:SetMinimized(not window.Minimized)
 	end)
 
@@ -2757,6 +2907,10 @@ function Library:CreateWindow(options)
 		)
 		tween(main, 0.08, { Position = window._position })
 	end)
+
+	window:_addGrip(-1) -- правый верхний угол
+	window:_addGrip(1) -- правый нижний угол
+	window:_updateGrips()
 
 	-- вкладки
 	local tabBar = create("ScrollingFrame", {
@@ -2795,7 +2949,7 @@ function Library:CreateWindow(options)
 	local footer = create("Frame", {
 		BackgroundTransparency = 1,
 		Position = UDim2.new(0, 14, 1, -26),
-		Size = UDim2.new(1, -28, 0, 24),
+		Size = UDim2.new(1, -38, 0, 24),
 		Parent = body,
 	})
 	window._footer = footer
@@ -2876,12 +3030,13 @@ function Library:CreateWindow(options)
 	local function fit()
 		local screen = gui.AbsoluteSize
 		if screen.X > 0 and screen.Y > 0 then
-			local base = math.min(1, (screen.X - 20) / size.X, (screen.Y - 20) / size.Y)
+			local current = window.Size
+			local base = math.min(1, (screen.X - 20) / current.X, (screen.Y - 20) / current.Y)
 			if base == window._baseScale then
 				return
 			end
 			window._baseScale = base
-			window._position = UDim2.new(0.5, 0, 0.5, -size.Y * base / 2)
+			window._position = UDim2.new(0.5, 0, 0.5, -current.Y * base / 2)
 			if window.Open then
 				tween(window._scale, 0.2, { Scale = base })
 				if not window._animating then
