@@ -1,4 +1,4 @@
-# Lumen UI 2.1: справочник API
+# Lumen UI 2.2: справочник API
 
 - [Загрузка](#загрузка)
 - [Library](#library)
@@ -16,7 +16,7 @@
 ## Загрузка
 
 ```lua
-local URL = "https://raw.githubusercontent.com/USER/REPO/main/Lumen.lua"
+local URL = "https://raw.githubusercontent.com/ItsCube-Win/Assets/refs/heads/main/Library/Lumen.gg"
 local Lumen = loadstring(game:HttpGet(URL))()
 ```
 
@@ -35,6 +35,9 @@ Callback-и выполняются в отдельном потоке, ошиб�
 | `Icon` | string | `"sparkles"` | Имя иконки или `rbxassetid://` |
 | `Footer` | string | `"Lumen UI"` | Текст в подвале |
 | `Size` | Vector2 | `640, 460` | Размер окна. На маленьких экранах окно уменьшается |
+| `Resizable` | bool | `true` | Можно менять размер, потянув за правый верхний или правый нижний уголок |
+| `MinSize` | Vector2 | `500, 320` | Минимальный размер (не больше `Size`) |
+| `MaxSize` | Vector2 | — | Максимальный размер. Мышью окно за край экрана не растянуть |
 | `ToggleKey` | Enum.KeyCode | `RightShift` | Клавиша открытия и закрытия |
 | `Theme` | string | — | Имя готовой темы |
 | `Accent` | Color3 | из темы | Акцентный цвет |
@@ -71,6 +74,9 @@ Callback-и выполняются в отдельном потоке, ошиб�
 | `Window:AddTab({ Name, Icon? })` → Tab | Новая вкладка |
 | `Window:AddSettingsTab()` → Tab | Готовые настройки: тема, акцент, анимация, клавиша, снег, конфиг, выгрузка |
 | `Window:GetTab(name)` → Tab / nil | Найти вкладку |
+| `Window:SetSize(vector2, instant?)` / `GetSize()` | Размер окна. Левый верхний угол остаётся на месте |
+| `Window:SetResizable(bool)` | Разрешить или запретить изменение размера мышью |
+| `Window:OnResized(fn(size))` | Событие изменения размера (во время перетаскивания вызывается постоянно) |
 | `Window:SetSnow(bool)` / `IsSnowEnabled()` | Включить или выключить снег |
 | `Window:SetSnowOptions(table)` / `GetSnowOptions()` | [Параметры снега](#снег) |
 | `Window:SelectTab(tab)` | Открыть вкладку |
@@ -78,7 +84,7 @@ Callback-и выполняются в отдельном потоке, ошиб�
 | `Window:SetOpen(bool, onHidden?)` | `onHidden` вызывается после анимации закрытия |
 | `Window:IsOpen()` → bool | |
 | `Window:OnOpenChanged(fn(isOpen))` | Событие открытия и закрытия |
-| `Window:SetMinimized(bool)` | Свернуть до шапки (игнорируется во время анимации) |
+| `Window:SetMinimized(bool)` | Свернуть до шапки (игнорируется во время анимации). У свёрнутого окна уголки скрыты |
 | `Window:SetAnimation(name)` | `Unfold`, `Slide`, `Zoom` |
 | `Window:SetTitle(text)` / `SetSubTitle(text)` / `SetFooter(text)` | Тексты |
 | `Window:SetToggleKey(keyCode)` | Клавиша меню. Если есть вкладка настроек, лучше `Lumen:SetFlag("_menuKey", keyCode)` |
