@@ -1,5 +1,5 @@
 -- Замените USER и REPO на свои. Репозиторий должен быть публичным.
-local URL = "https://raw.githubusercontent.com/USER/REPO/main/Lumen.lua"
+local URL = "https://raw.githubusercontent.com/ItsCube-Win/Assets/refs/heads/main/Library/Lumen.gg"
 
 local Lumen = loadstring(game:HttpGet(URL))()
 
