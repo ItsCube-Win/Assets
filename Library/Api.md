@@ -2,16 +2,24 @@
 
 Библиотека интерфейса для Roblox (Luau). Только UI.
 
-## Установка
-1. Создайте в `ReplicatedStorage` **ModuleScript** с именем `Lumen` и вставьте `Lumen.lua`.
-2. Создайте в `StarterPlayer > StarterPlayerScripts` **LocalScript** и вставьте `Example.client.lua`.
-3. Нажмите Play. Меню скрывается по `RightShift`.
+## Подключение
+1. Создайте публичный репозиторий на GitHub и загрузите `Lumen.lua` в корень ветки `main`.
+2. В своём скрипте подключите библиотеку по raw-ссылке:
 
-## Про CoreGui
-Библиотека сначала пробует поместить интерфейс в `CoreGui`. Обычному LocalScript в игре Roblox туда доступа не даёт:
-это возможно только из плагинов и командной строки Studio. В остальных случаях интерфейс автоматически
-уходит в `PlayerGui` и выглядит так же. Где он оказался, видно в `Window.Mount`.
-Сторонние инжекторы нарушают правила Roblox и могут привести к бану.
+```lua
+local URL = "https://raw.githubusercontent.com/USER/REPO/main/Lumen.lua"
+local Lumen = loadstring(game:HttpGet(URL))()
+
+local Window = Lumen:CreateWindow({ Title = "Lumen" })
+local Tab = Window:AddTab({ Name = "Главная", Icon = "home" })
+local Section = Tab:AddSection({ Name = "Секция", Side = "Left" })
+Section:AddToggle({ Name = "Пример", Callback = print })
+```
+
+Полный пример лежит в `Example.lua`. Меню скрывается по `RightShift`.
+
+Интерфейс помещается в `CoreGui`, если у окружения есть к нему доступ, иначе в `PlayerGui`
+(см. `Window.Mount`). Использование инжекторов нарушает правила Roblox и может привести к бану.
 
 ## Окно
 ```lua
@@ -64,7 +72,7 @@ Lumen:LoadConfig(json)                   -- true / false
 Lumen.OnUnload = function() end
 Lumen:Unload()
 ```
-Конфиг — это строка: сохраняйте её через свой RemoteEvent и DataStore или копируйте из вкладки настроек.
+Конфиг — это строка JSON, её можно скопировать из вкладки настроек.
 
 ## Иконки
 Встроенные имена (Lucide): x, minus, check, chevron-down, chevron-right, search, settings, sliders-horizontal,
